@@ -45,7 +45,11 @@ type SettingsClient struct {
 
 const settingsPath = "/internal/operations/settings/v1"
 
-// Setting is one tunable or shard flag as the server reports it.
+// Setting is one tunable or shard flag as the server reports it. Value
+// and Default are `any`, not float64: most settings are numeric or
+// on/off, but a mode-style setting (e.g. SRO_CHRISTMAS_EVENT_MODE) is a
+// string ("winter", "so_ok_2006") - confirmed against a live server,
+// which rejects a client that assumes every setting is a number.
 type Setting struct {
 	Key     string  `json:"key"`
 	Env     string  `json:"env"`
@@ -54,9 +58,9 @@ type Setting struct {
 	Help    string  `json:"help"`
 	Kind    string  `json:"kind"`
 	Unit    string  `json:"unit"`
-	Value   float64 `json:"value"`
+	Value   any     `json:"value"`
 	Enabled bool    `json:"enabled"`
-	Default float64 `json:"default"`
+	Default any     `json:"default"`
 	Min     float64 `json:"min"`
 	Max     float64 `json:"max"`
 }
