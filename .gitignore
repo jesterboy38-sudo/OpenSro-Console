@@ -1,0 +1,7 @@
+opensro-console
+opensro-console.exe
+opensro-console-agent
+opensro-console-agent.exe
+opensro-console.json
+*.log
+.state/

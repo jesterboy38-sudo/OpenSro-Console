@@ -1,0 +1,274 @@
+// OpenSRO Console - frontend. Talks only to this same agent's own /api/
+// routes (session cookie auth); never calls OpenSRO's own admin ports
+// directly from the browser - the control-agent is the only thing that
+// does that, loopback-to-loopback, as its own code (internal/opensroapi)
+// shows.
+
+async function api(path, options = {}) {
+  const response = await fetch("/api" + path, {
+    method: options.method || "GET",
+    headers: options.body ? { "Content-Type": "application/json" } : {},
+    body: options.body ? JSON.stringify(options.body) : undefined,
+    credentials: "same-origin",
+  });
+  const text = await response.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch (_) { data = text; }
+  if (!response.ok) {
+    const message = (data && data.error) ? data.error : `request failed (${response.status})`;
+    throw new Error(message);
+  }
+  return data;
+}
+
+function show(id) {
+  document.querySelectorAll(".screen").forEach((el) => el.classList.add("hidden"));
+  document.getElementById(id).classList.remove("hidden");
+}
+
+function switchTab(name) {
+  document.querySelectorAll(".tab").forEach((btn) => btn.classList.toggle("active", btn.dataset.tab === name));
+  document.querySelectorAll(".tab-panel").forEach((panel) => panel.classList.toggle("hidden", panel.id !== "tab-" + name));
+}
+
+// --- boot ------------------------------------------------------------------
+
+async function boot() {
+  try {
+    const me = await api("/whoami");
+    document.getElementById("whoami").textContent = me.username;
+    show("app-screen");
+    refreshServerStatus();
+  } catch (_) {
+    show("login-screen");
+  }
+}
+
+document.getElementById("login-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const errorBox = document.getElementById("login-error");
+  errorBox.textContent = "";
+  try {
+    await api("/login", {
+      method: "POST",
+      body: {
+        Username: document.getElementById("login-username").value,
+        Password: document.getElementById("login-password").value,
+      },
+    });
+    boot();
+  } catch (err) {
+    errorBox.textContent = err.message;
+  }
+});
+
+document.getElementById("logout-button").addEventListener("click", async () => {
+  await api("/logout", { method: "POST" });
+  show("login-screen");
+});
+
+document.querySelectorAll(".tab").forEach((btn) => {
+  btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+});
+
+// --- server tab --------------------------------------------------------
+
+async function refreshServerStatus() {
+  const components = await api("/server/status");
+  const body = document.querySelector("#server-status-table tbody");
+  body.innerHTML = "";
+  for (const component of components) {
+    const row = document.createElement("tr");
+    row.innerHTML = `<td>${component.name}</td><td>${component.addr}</td>` +
+      `<td class="${component.up ? "status-up" : "status-down"}">${component.up ? "Up" : "Down"}</td>`;
+    body.appendChild(row);
+  }
+}
+
+document.getElementById("server-refresh").addEventListener("click", refreshServerStatus);
+document.getElementById("server-start").addEventListener("click", async () => {
+  await api("/server/start", { method: "POST" }).catch((err) => alert(err.message));
+  refreshServerStatus();
+});
+document.getElementById("server-stop").addEventListener("click", async () => {
+  if (!confirm("Stop the server? Players currently online will be disconnected.")) return;
+  await api("/server/stop", { method: "POST" }).catch((err) => alert(err.message));
+  refreshServerStatus();
+});
+
+// --- accounts tab --------------------------------------------------------
+
+document.getElementById("create-account-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const result = document.getElementById("account-result");
+  try {
+    const account = await api("/accounts", {
+      method: "POST",
+      body: {
+        ID: document.getElementById("account-id").value,
+        Password: document.getElementById("account-password").value,
+      },
+    });
+    result.textContent = "Created: " + JSON.stringify(account, null, 2);
+  } catch (err) {
+    result.textContent = "Error: " + err.message;
+  }
+});
+
+document.getElementById("lookup-account-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  await lookupAccount();
+});
+
+async function lookupAccount() {
+  const result = document.getElementById("account-result");
+  const id = document.getElementById("lookup-account-id").value;
+  try {
+    const account = await api("/accounts/" + encodeURIComponent(id));
+    result.textContent = JSON.stringify(account, null, 2);
+  } catch (err) {
+    result.textContent = "Error: " + err.message;
+  }
+}
+
+async function setAccountDisabled(disabled) {
+  const result = document.getElementById("account-result");
+  const id = document.getElementById("lookup-account-id").value;
+  try {
+    await api("/accounts/" + encodeURIComponent(id) + "/disabled", { method: "PUT", body: { Disabled: disabled } });
+    result.textContent = (disabled ? "Disabled " : "Re-enabled ") + id;
+  } catch (err) {
+    result.textContent = "Error: " + err.message;
+  }
+}
+document.getElementById("disable-account-button").addEventListener("click", () => setAccountDisabled(true));
+document.getElementById("enable-account-button").addEventListener("click", () => setAccountDisabled(false));
+
+// --- grants tab --------------------------------------------------------
+
+document.getElementById("lookup-character-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const result = document.getElementById("grants-result");
+  try {
+    const data = await api("/characters/" + encodeURIComponent(document.getElementById("character-name").value));
+    result.textContent = JSON.stringify(data, null, 2);
+  } catch (err) {
+    result.textContent = "Error: " + err.message;
+  }
+});
+
+document.getElementById("grant-silk-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const result = document.getElementById("grants-result");
+  try {
+    const data = await api("/grants/silk", {
+      method: "POST",
+      body: {
+        Character: document.getElementById("silk-character").value,
+        Amount: Number(document.getElementById("silk-amount").value),
+        Reason: document.getElementById("silk-reason").value,
+      },
+    });
+    result.textContent = JSON.stringify(data, null, 2);
+  } catch (err) {
+    result.textContent = "Error: " + err.message;
+  }
+});
+
+document.getElementById("grant-item-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const result = document.getElementById("grants-result");
+  try {
+    const data = await api("/grants/items", {
+      method: "POST",
+      body: {
+        Character: document.getElementById("item-character").value,
+        Reason: document.getElementById("item-reason").value,
+        Items: [{ Codename: document.getElementById("item-codename").value, Count: Number(document.getElementById("item-count").value) }],
+      },
+    });
+    result.textContent = JSON.stringify(data, null, 2);
+  } catch (err) {
+    result.textContent = "Error: " + err.message;
+  }
+});
+
+document.getElementById("kick-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const result = document.getElementById("grants-result");
+  const name = document.getElementById("kick-character").value;
+  try {
+    const data = await api("/characters/" + encodeURIComponent(name) + "/kick", {
+      method: "POST",
+      body: { Reason: document.getElementById("kick-reason").value, Clause: "console" },
+    });
+    result.textContent = JSON.stringify(data, null, 2);
+  } catch (err) {
+    result.textContent = "Error: " + err.message;
+  }
+});
+
+// --- settings tab --------------------------------------------------------
+
+async function refreshSettings() {
+  const settings = await api("/settings");
+  const body = document.querySelector("#settings-table tbody");
+  body.innerHTML = "";
+  for (const setting of settings) {
+    const row = document.createElement("tr");
+    const inputId = "setting-input-" + setting.key;
+    row.innerHTML =
+      `<td title="${setting.help || ""}">${setting.label || setting.key}</td>` +
+      `<td>${setting.group || ""}</td>` +
+      `<td>${setting.value}${setting.unit ? " " + setting.unit : ""}</td>` +
+      `<td>${setting.default}</td>` +
+      `<td><input id="${inputId}" value="${setting.value}" /></td>` +
+      `<td><button data-key="${setting.key}" class="apply-setting">Apply</button></td>`;
+    body.appendChild(row);
+  }
+  body.querySelectorAll(".apply-setting").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const key = button.dataset.key;
+      const value = document.getElementById("setting-input-" + key).value;
+      try {
+        const result = await api("/settings/" + encodeURIComponent(key), {
+          method: "POST",
+          body: { To: value, Reason: "changed from OpenSRO Console" },
+        });
+        alert(key + ": " + result.result);
+        refreshSettings();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+}
+document.getElementById("settings-refresh").addEventListener("click", refreshSettings);
+
+// --- update tab --------------------------------------------------------
+
+document.getElementById("update-check").addEventListener("click", async () => {
+  const result = document.getElementById("update-result");
+  try {
+    const status = await api("/update/check");
+    result.textContent = status.upToDate
+      ? `Up to date (${status.currentCommit.slice(0, 8)}).`
+      : `Update available: ${status.currentCommit.slice(0, 8)} -> ${status.remoteCommit.slice(0, 8)}`;
+  } catch (err) {
+    result.textContent = "Error: " + err.message;
+  }
+});
+
+document.getElementById("update-apply").addEventListener("click", async () => {
+  if (!confirm("Pull the latest OpenSRO code and rebuild? The server should be stopped first.")) return;
+  const result = document.getElementById("update-result");
+  result.textContent = "Updating...";
+  try {
+    const outcome = await api("/update/apply", { method: "POST" });
+    result.textContent = (outcome.log || []).join("\n") + `\n\nElapsed: ${outcome.elapsed}`;
+  } catch (err) {
+    result.textContent = "Error: " + err.message;
+  }
+});
+
+boot();

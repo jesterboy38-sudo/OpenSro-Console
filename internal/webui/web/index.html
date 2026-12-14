@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>OpenSRO Console</title>
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+
+<div id="login-screen" class="screen">
+  <form id="login-form" class="login-card">
+    <h1>OpenSRO Console</h1>
+    <p class="subtitle">Sign in to manage this server.</p>
+    <label>Username<input type="text" id="login-username" autocomplete="username" required /></label>
+    <label>Password<input type="password" id="login-password" autocomplete="current-password" required /></label>
+    <button type="submit">Sign in</button>
+    <p id="login-error" class="error-text"></p>
+  </form>
+</div>
+
+<div id="app-screen" class="screen hidden">
+  <header>
+    <h1>OpenSRO Console</h1>
+    <div class="header-right">
+      <span id="whoami"></span>
+      <button id="logout-button" class="link-button">Sign out</button>
+    </div>
+  </header>
+
+  <nav id="tabs">
+    <button data-tab="server" class="tab active">Server</button>
+    <button data-tab="accounts" class="tab">Accounts</button>
+    <button data-tab="grants" class="tab">Silk &amp; items</button>
+    <button data-tab="settings" class="tab">Seasonal &amp; mall</button>
+    <button data-tab="update" class="tab">Updates</button>
+  </nav>
+
+  <main>
+    <section id="tab-server" class="tab-panel">
+      <h2>Server controls</h2>
+      <div class="button-row">
+        <button id="server-start">Start server</button>
+        <button id="server-stop" class="danger">Stop server</button>
+        <button id="server-refresh" class="link-button">Refresh status</button>
+      </div>
+      <table class="status-table" id="server-status-table">
+        <thead><tr><th>Component</th><th>Address</th><th>Status</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="tab-accounts" class="tab-panel hidden">
+      <h2>Create an account</h2>
+      <form id="create-account-form" class="form-grid">
+        <label>Account ID<input type="text" id="account-id" required /></label>
+        <label>Password<input type="text" id="account-password" required /></label>
+        <button type="submit">Create account</button>
+      </form>
+      <h2>Look up / enable / disable an account</h2>
+      <form id="lookup-account-form" class="form-grid">
+        <label>Account ID<input type="text" id="lookup-account-id" required /></label>
+        <button type="submit">Look up</button>
+        <button type="button" id="disable-account-button" class="danger">Disable login</button>
+        <button type="button" id="enable-account-button">Re-enable login</button>
+      </form>
+      <pre id="account-result" class="result-box"></pre>
+    </section>
+
+    <section id="tab-grants" class="tab-panel hidden">
+      <h2>Look up a character</h2>
+      <form id="lookup-character-form" class="form-grid">
+        <label>Character name<input type="text" id="character-name" required /></label>
+        <button type="submit">Look up</button>
+      </form>
+
+      <h2>Grant silk</h2>
+      <form id="grant-silk-form" class="form-grid">
+        <label>Character name<input type="text" id="silk-character" required /></label>
+        <label>Amount<input type="number" id="silk-amount" min="1" max="1000000" required /></label>
+        <label>Reason<input type="text" id="silk-reason" placeholder="why - shown in OpenSRO's own audit log" /></label>
+        <button type="submit">Grant silk</button>
+      </form>
+
+      <h2>Grant item</h2>
+      <form id="grant-item-form" class="form-grid">
+        <label>Character name<input type="text" id="item-character" required /></label>
+        <label>Item codename<input type="text" id="item-codename" required /></label>
+        <label>Count<input type="number" id="item-count" min="1" value="1" required /></label>
+        <label>Reason<input type="text" id="item-reason" /></label>
+        <button type="submit">Grant item</button>
+      </form>
+
+      <h2>Kick a character</h2>
+      <form id="kick-form" class="form-grid">
+        <label>Character name<input type="text" id="kick-character" required /></label>
+        <label>Reason<input type="text" id="kick-reason" /></label>
+        <button type="submit" class="danger">Kick</button>
+      </form>
+
+      <pre id="grants-result" class="result-box"></pre>
+    </section>
+
+    <section id="tab-settings" class="tab-panel hidden">
+      <h2>Seasonal events &amp; mall toggles</h2>
+      <p class="hint">These apply live - no restart needed. Item-mall <em>pricing and catalogue</em> aren't listed here; those are changed in the server's own source and shipped through an update (see the Updates tab).</p>
+      <button id="settings-refresh" class="link-button">Refresh list</button>
+      <table class="status-table" id="settings-table">
+        <thead><tr><th>Setting</th><th>Group</th><th>Current</th><th>Default</th><th>Change to</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+
+    <section id="tab-update" class="tab-panel hidden">
+      <h2>Updates from GitHub</h2>
+      <div class="button-row">
+        <button id="update-check">Check for updates</button>
+        <button id="update-apply">Pull &amp; rebuild</button>
+      </div>
+      <pre id="update-result" class="result-box"></pre>
+    </section>
+  </main>
+</div>
+
+<script src="/app.js"></script>
+</body>
+</html>

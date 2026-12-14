@@ -1,0 +1,25 @@
+OpenSRO Console
+Copyright (C) 2026 OpenSRO Console contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as
+published by the Free Software Foundation, either version 3 of the
+License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
+GNU Affero General Public License for more details.
+
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+The full license text is the standard, unmodified GNU AGPL v3.0,
+available at: https://www.gnu.org/licenses/agpl-3.0.txt
+
+(This file intentionally gives the standard text by reference rather
+than a locally retyped copy, so there is never a question of whether
+this copy matches the official one. Before your first real release,
+replace this notice with the complete license text downloaded
+directly from the URL above - e.g. `curl -o LICENSE-full https://www.gnu.org/licenses/agpl-3.0.txt`
+run from your own machine - and keep both, or just the full text, in
+this file.)

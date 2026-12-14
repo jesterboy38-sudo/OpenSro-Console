@@ -1,0 +1,117 @@
+# OpenSRO Console
+
+An open-source admin console for [OpenSRO](https://github.com/opensro-dev/opensro)
+private servers. Not tied to any one server - point it at your own
+deployment and it works.
+
+It is two pieces:
+
+- **The control-agent** (`cmd/opensro-console-agent`) - a small binary you
+  run on the same machine as your OpenSRO server. It talks to OpenSRO's
+  own admin APIs (which only ever listen on `127.0.0.1` by design) and
+  exposes them, behind a login, as a remote-reachable web console.
+- **The console web UI** (`web/`) - served by the control-agent itself;
+  open it in a browser from anywhere you can reach that machine.
+
+Nothing here is specific to one person's server. Every path, token and
+address is discovered or generated the first time you run it, against
+whatever OpenSRO checkout you point it at.
+
+## Why this is open source
+
+The control-agent holds real power over your server (it can create
+accounts, grant silk and items, change seasonal/mall settings, and
+start/stop the server process). Before you run a binary like that,
+you should be able to read exactly what it does. Every HTTP call it
+makes to your own server is in `internal/opensroapi/` - short, readable
+files, no obfuscation, no phone-home. If you don't trust a prebuilt
+binary (reasonable!), build it yourself from this source with a
+standard Go toolchain: `go build ./cmd/opensro-console-agent`.
+
+## Security model, honestly stated
+
+- The control-agent's own web UI (`ListenAddr`, e.g. `0.0.0.0:7890`) is
+  **not** encrypted or firewalled by this project itself. You are
+  expected to reach it the same way you'd reach any other admin tool on
+  your box: a reverse proxy with TLS, a VPN, Tailscale, SSH port
+  forwarding, or similar. This mirrors how the original SRO Console was
+  reached remotely.
+- Console logins are separate from game accounts, stored as bcrypt
+  hashes in `opensro-console.json` (0600 permissions).
+- The control-agent never touches, reads or overwrites a token your
+  server is already using. At setup it only creates a token file if one
+  doesn't exist yet.
+- Every action taken through the console (grants, kicks, settings
+  changes) is recorded with the console admin's name in OpenSRO's own
+  audit trail - not just logged somewhere only the console can see.
+
+## First-time setup
+
+On the same machine as your OpenSRO checkout:
+
+```sh
+go build -o opensro-console-agent ./cmd/opensro-console-agent
+./opensro-console-agent -setup
+```
+
+The wizard will ask for:
+
+1. Your OpenSRO checkout's `apps/server` directory.
+2. The shard ID you're administering (default `global-official`).
+3. The address the console should listen on (default `0.0.0.0:7890`).
+4. A username and password for your first console admin login.
+
+It then generates (only if they don't already exist):
+
+- The shard's `operator-token` file, which GameWorld's operator and
+  settings APIs already expect.
+- A new `provisioning-token` file for the Agent's account-creation API.
+
+**One manual step the wizard can't do for you:** if your Agent's
+launch script doesn't already set `SRO_AGENT_PROVISIONING_TOKEN_PATH`,
+the wizard will print the exact line to add (and the matching
+`SRO_AGENT_PROVISIONING_ADDR` if you've changed it from the default).
+Add it and restart your Agent once. After that, everything is fully
+remote - you won't need to touch the server machine by hand again for
+day-to-day admin.
+
+Then start it for real:
+
+```sh
+./opensro-console-agent -repo /path/to/your/opensro/checkout
+```
+
+Open `http://<that machine>:7890` (through whatever secure tunnel you
+set up) and sign in.
+
+## What each tab does
+
+| Tab | Backed by | Notes |
+|---|---|---|
+| Server | starts/stops `pnpm local`; reports whether Agent, GameWorld, and the Vite edge are each answering on their expected ports | v1 manages the stack as one unit; see `internal/procmanager` for why |
+| Accounts | the Agent's provisioning API | create, look up, enable/disable |
+| Silk & items | GameWorld's operator API | grant silk/items, look up a character, kick |
+| Seasonal & mall | GameWorld's settings API | live toggles for Halloween/Christmas events and several mall switches (starter silk, avatars, extra goods, transport/ride speed) |
+| Updates | `git`/`pnpm` in your checkout | pull latest + rebuild; does not auto-restart the server |
+
+**Item mall pricing and which items are offered are not in the
+Settings tab.** That catalogue is an authored Go source file in the
+OpenSRO server itself (`item/commerce/mallcategories.go`), not a live
+database row - changing it means editing that file and shipping the
+change through an update, the same as any other server-side balance
+change.
+
+## Status
+
+Early and still being built out. Not yet done: per-process server
+control (today "start/stop" is the whole stack together), a Website
+integration for account creation, and real-world testing against a
+live deployment. See the issues/TODOs in each package's doc comment
+for specifics.
+
+## License
+
+AGPL-3.0-or-later - see `LICENSE`. This matters specifically because
+this is server software: if you run a modified version of this
+console as a network service for others, the AGPL requires you to
+offer them its source too.
