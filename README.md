@@ -101,12 +101,63 @@ database row - changing it means editing that file and shipping the
 change through an update, the same as any other server-side balance
 change.
 
+## Deployed on SweetwaterSRO (Big Dell), as of 2026-12-14
+
+Live and tested end-to-end against the real stack. Notes for the next
+person (or session) touching this deployment:
+
+- Binary + config at `C:\OpenSRO-Console` on the laptop (`C:\OpenSRO`
+  is the OpenSRO checkout itself, `apps/server` under it).
+- Runs as Windows scheduled task **"OpenSRO-Console"** (S4U logon, same
+  detached-Session-0 pattern as "SRO Control Service" and
+  "OpenSRO-Local-Dev" - survives RDP disconnects). To redeploy a new
+  binary: `schtasks /end /tn OpenSRO-Console`, copy the new .exe over,
+  `schtasks /run /tn OpenSRO-Console`.
+- Listening on `0.0.0.0:7890` (LAN: `http://10.0.0.154:7890`). Not
+  forwarded through the router yet - reachable on the LAN/Tailscale
+  only, by design, until a deliberate decision is made to expose it
+  publicly the way the old SRO Console's port 15900 was.
+- **Real-world gotcha found and worked around**: the live server's
+  Agent was already running with its own provisioning-token file at
+  `.state\cluster\agent-provisioning-token` (a convention this project
+  hadn't seen before - the setup wizard's own guess of
+  `.state\agent\provisioning-token` was never actually read by this
+  deployment's Agent process). Worked around by hand-patching
+  `opensro-console.json`'s `provisioningToken` to the real file's
+  contents rather than changing the Agent's env vars. The wizard
+  itself (`internal/agentconfig/setup.go`) still only knows its own
+  convention - if you run `-setup` fresh against a server that already
+  has a provisioning token elsewhere, check
+  `.state\cluster\agent-provisioning-token` too before trusting the
+  wizard's generated path.
+- GameWorld had never had an operator-token file before this setup, so
+  the whole `OpenSRO-Local-Dev` stack needed one restart for the
+  newly-created token to take effect (expected, and the server came
+  back up clean - all four ports listening again within ~20s).
+- **Real bug found and fixed by testing against this live server**:
+  the settings API returns string values for mode-style settings
+  (`SRO_CHRISTMAS_EVENT_MODE` is `"winter"`/`"so_ok_2006"`, not a
+  number) - `Setting.Value`/`Default` were `float64` and failed to
+  decode the whole list on the first string-valued entry. Fixed to
+  `any` in `internal/opensroapi/settings.go`.
+- Confirmed working against the live deployment: login/session,
+  server status (all three components correctly reported up),
+  account lookup via the provisioning API, character lookup via the
+  operator API (real inventory/gold data came back), the settings
+  list (after the fix above), and update-check (correctly detected
+  that upstream OpenSRO has newer commits than this deployment's).
+  `update/apply` (the actual pull+rebuild) was **not** run during this
+  test - that pulls new code and should be a deliberate choice, not
+  something that happens as a side effect of testing the console.
+
 ## Status
 
-Early and still being built out. Not yet done: per-process server
-control (today "start/stop" is the whole stack together), a Website
-integration for account creation, and real-world testing against a
-live deployment. See the issues/TODOs in each package's doc comment
+Deployed and smoke-tested on one real server (above). Not yet done:
+per-process server control (today "start/stop" is the whole stack
+together), a Website integration for account creation, item-mall
+catalogue/pricing editing (needs a server-side rebuild, not a live
+toggle - see above), and public/remote access to the console itself
+(currently LAN-only). See the issues/TODOs in each package's doc comment
 for specifics.
 
 ## License
