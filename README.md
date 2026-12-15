@@ -121,17 +121,32 @@ anyway); the first search after a cold start waits on the first `go
 run`, which compiles against the whole server module and can take real
 seconds.
 
-**Known limitation, not solved here: no icons.** The old SRO Console's
-item picker showed a thumbnail per item. OpenSRO's `icon` value (e.g.
-`item\etc\mall_reinforce_weapon_inc_scroll.ddj`) resolves to a served
-image at `/assets/images/Media_extracted/...texture` in the game
-client - a GPU texture container (NTX, asset schema 6), not a format a
-plain `<img>` tag can show. The picker currently lists name + codename
-only. Showing real thumbnails means decoding that texture format into
-PNG/WebP, which is separate work this pass didn't take on; a cheaper
-middle ground if it's ever wanted is a small set of generic
-per-category icons (weapon/armor/scroll/potion/etc.) rather than
-per-item art.
+**Real icon thumbnails.** The old SRO Console's item picker showed a
+thumbnail per item; this one now does too. OpenSRO's `icon` value
+(e.g. `item\etc\mall_reinforce_weapon_inc_scroll.ddj`) resolves to a
+served image at `/assets/images/Media_extracted/...texture` in the
+game client - a custom NTX container (20-byte header, then a raw BGRA
+or DXT1/3/5-compressed DDS body), not a format a plain `<img>` tag can
+show as-is. `internal/icondecode` is a from-scratch, stdlib-only Go
+port of OpenSRO's own `scripts/core/native_texture.py` reference
+decoder (cross-validated pixel-for-pixel against Pillow's DDS decode
+of synthetic fixtures before being wired in); `internal/iconproxy`
+fetches the `.texture` file straight from the Vite dev server already
+running on the same box (`cfg.ViteAddr`, default `127.0.0.1:5180`),
+decodes it, and caches the PNG. `GET /api/items/icon?icon=<value>`
+serves it. No OpenSRO server code or runtime behavior is touched for
+any of this - it reads the same static file a player's own browser
+already gets served.
+
+**Category and level filters**, matching the old tool's filter
+dropdown and level spinner, are derived the same way: `typeFlags` and
+the quad requirement arrays were already in `sro-item-catalog`'s JSON
+output, just not parsed into this project's `Item` struct before.
+`internal/itemcatalog`'s `categoryOf`/`levelOf` unpack them
+client-side - see that package's doc comment for the exact bit layout
+and the itemrefs.go comment they were checked against. New `GET
+/api/items/categories` and `category`/`minLevel`/`maxLevel` params on
+`GET /api/items`.
 
 ## Deployed on SweetwaterSRO (Big Dell), as of 2026-12-14
 
@@ -187,17 +202,49 @@ person (or session) touching this deployment:
   server: `/api/items?q=scroll` returned 103 real matches with correct
   display names (e.g. `+1 accessory enhancement scroll`), and the
   unfiltered catalogue is 8,559 items.
+- The scheduled task is actually named **`OpenSRO-Console`** (not
+  `OpenSROConsole`), launches
+  `C:\OpenSRO-Console\opensro-console-agent.exe -repo C:\OpenSRO`, and
+  listens on `7890`, not `8789`/`8791` (those are OpenSRO's own
+  internal Agent/GameWorld-control ports the console proxies, not the
+  console's own listener) - worth double-checking live with
+  `Get-ScheduledTask`/`Get-NetTCPConnection` rather than assumed, since
+  a stale assumption here wastes a redeploy cycle. SSH to the laptop
+  goes through its Tailscale address `100.102.201.19` (same host as
+  `10.0.0.154`) as user `User`, with the key at
+  `~/.ssh/sro_laptop` - not `jesterboy38`/`jeste`, which both get
+  denied.
+- **Redeployed twice more same day**: once for the icon decoder
+  (`internal/icondecode`, `internal/iconproxy`), once for the
+  category/level filters (`internal/itemcatalog`). Both confirmed
+  live: `/` returns `200` and the console's own process restarts
+  cleanly on the new binary each time (same stop-task -> `scp` the new
+  `.exe` -> rename old to `.bak_<date>` -> rename new into place ->
+  start-task cycle as above). The icon decoder was validated locally
+  first against synthetic DXT1/DXT3/DXT5/raw-BGRA fixtures (pixel-exact
+  vs. Pillow's own decode) before being cross-compiled and deployed.
 
 ## Status
 
 Deployed and smoke-tested on one real server (above). Not yet done:
 per-process server control (today "start/stop" is the whole stack
-together), a Website integration for account creation, item-mall
-catalogue/pricing editing (needs a server-side rebuild, not a live
-toggle - see above), real item icons in the grant-item picker (see
-above), and public/remote access to the console itself (currently
-LAN-only). See the issues/TODOs in each package's doc comment for
-specifics.
+together - see `internal/procmanager`'s doc comment for why: OpenSRO's
+own `pnpm local` runner mints a signed workload identity and launches
+Agent/GameWorld/Vite as one supervised process tree, with no flag to
+start a single piece; reimplementing that split safely means
+duplicating security-sensitive identity-minting code that isn't
+ours - a real decision, not a quick follow-up), a Website integration
+for account creation, item-mall catalogue/pricing editing (needs a
+server-side rebuild, not a live toggle - see above), and public/remote
+access to the console itself (currently LAN-only). See the
+issues/TODOs in each package's doc comment for specifics.
+
+Old-tool features confirmed blocked without changes to OpenSRO itself
+(no existing API covers them): password reset, character-level
+silk-set (as opposed to incremental grant) or GM-level edit, item
+removal from a character's inventory, mall price/availability editing,
+NPC shop/location editing, alchemy rate editing, and the WorldMap
+spawn-location editor.
 
 ## License
 
