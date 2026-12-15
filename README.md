@@ -101,6 +101,38 @@ database row - changing it means editing that file and shipping the
 change through an update, the same as any other server-side balance
 change.
 
+### Granting items: search, don't memorize codenames
+
+"Silk & items" used to have a bare "Item codename" text box - usable
+only if you already knew the exact internal name (e.g.
+`ITEM_MALL_REINFORCE_WEAPON_INC_1_SCROLL`). It's now a type-ahead
+search by display name or codename, backed by `internal/itemcatalog`
+and a new `GET /api/items?q=&limit=` route.
+
+That package deliberately does **not** parse OpenSRO's
+`itemdata*.txt`/`textdataname.txt` itself - it shells out to OpenSRO's
+own `apps/server/cmd/tools/sro-item-catalog` (via `go run`, from
+`cfg.OpenSROServerDir`) and caches the JSON it prints. That tool
+already reads the real textdata the same way the server and its GM
+command composer do, so this can't drift out of sync with OpenSRO's
+own column layout. Results are cached in memory for the life of the
+process (OpenSRO's own item data only changes with a server restart
+anyway); the first search after a cold start waits on the first `go
+run`, which compiles against the whole server module and can take real
+seconds.
+
+**Known limitation, not solved here: no icons.** The old SRO Console's
+item picker showed a thumbnail per item. OpenSRO's `icon` value (e.g.
+`item\etc\mall_reinforce_weapon_inc_scroll.ddj`) resolves to a served
+image at `/assets/images/Media_extracted/...texture` in the game
+client - a GPU texture container (NTX, asset schema 6), not a format a
+plain `<img>` tag can show. The picker currently lists name + codename
+only. Showing real thumbnails means decoding that texture format into
+PNG/WebP, which is separate work this pass didn't take on; a cheaper
+middle ground if it's ever wanted is a small set of generic
+per-category icons (weapon/armor/scroll/potion/etc.) rather than
+per-item art.
+
 ## Deployed on SweetwaterSRO (Big Dell), as of 2026-12-14
 
 Live and tested end-to-end against the real stack. Notes for the next
@@ -149,6 +181,12 @@ person (or session) touching this deployment:
   `update/apply` (the actual pull+rebuild) was **not** run during this
   test - that pulls new code and should be a deliberate choice, not
   something that happens as a side effect of testing the console.
+- **Redeployed same day** with the item-picker change above (binary
+  swapped via `schtasks /end` -> replace `.exe` -> `schtasks /run`, no
+  changes to the live game stack itself). Confirmed against the real
+  server: `/api/items?q=scroll` returned 103 real matches with correct
+  display names (e.g. `+1 accessory enhancement scroll`), and the
+  unfiltered catalogue is 8,559 items.
 
 ## Status
 
@@ -156,9 +194,10 @@ Deployed and smoke-tested on one real server (above). Not yet done:
 per-process server control (today "start/stop" is the whole stack
 together), a Website integration for account creation, item-mall
 catalogue/pricing editing (needs a server-side rebuild, not a live
-toggle - see above), and public/remote access to the console itself
-(currently LAN-only). See the issues/TODOs in each package's doc comment
-for specifics.
+toggle - see above), real item icons in the grant-item picker (see
+above), and public/remote access to the console itself (currently
+LAN-only). See the issues/TODOs in each package's doc comment for
+specifics.
 
 ## License
 
