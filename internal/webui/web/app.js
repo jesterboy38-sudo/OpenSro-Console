@@ -370,7 +370,38 @@ async function refreshSettings() {
     });
   });
 }
-document.getElementById("settings-refresh").addEventListener("click", refreshSettings);
+async function refreshBootSettings() {
+  const settings = await api("/settings/boot");
+  const body = document.querySelector("#boot-settings-table tbody");
+  body.innerHTML = "";
+  for (const setting of settings) {
+    const row = document.createElement("tr");
+    const inputId = "boot-setting-input-" + setting.env;
+    row.innerHTML =
+      `<td title="${setting.help || ""}">${setting.label || setting.env}</td>` +
+      `<td>${setting.value || "(unset - default " + (setting.default || "none") + ")"}</td>` +
+      `<td><input id="${inputId}" value="${setting.value || ""}" /></td>` +
+      `<td><button data-env="${setting.env}" class="apply-boot-setting">Save</button></td>`;
+    body.appendChild(row);
+  }
+  body.querySelectorAll(".apply-boot-setting").forEach((button) => {
+    button.addEventListener("click", async () => {
+      const env = button.dataset.env;
+      const value = document.getElementById("boot-setting-input-" + env).value;
+      try {
+        await api("/settings/boot/" + encodeURIComponent(env), { method: "POST", body: { To: value } });
+        alert(env + ": saved. This will not take effect until the server stack is restarted (Servers tab).");
+        refreshBootSettings();
+      } catch (err) {
+        alert(err.message);
+      }
+    });
+  });
+}
+document.getElementById("settings-refresh").addEventListener("click", () => {
+  refreshSettings();
+  refreshBootSettings();
+});
 
 // --- update tab --------------------------------------------------------
 

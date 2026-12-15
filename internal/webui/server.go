@@ -105,6 +105,8 @@ func (s *Server) Handler(webFS fs.FS) http.Handler {
 
 	mux.HandleFunc("GET /api/settings", s.requireLogin(s.handleListSettings))
 	mux.HandleFunc("POST /api/settings/{key}", s.requireLogin(s.handleSetSetting))
+	mux.HandleFunc("GET /api/settings/boot", s.requireLogin(s.handleListBootSettings))
+	mux.HandleFunc("POST /api/settings/boot/{key}", s.requireLogin(s.handleSetBootSetting))
 
 	mux.HandleFunc("GET /api/server/status", s.requireLogin(s.handleServerStatus))
 	mux.HandleFunc("POST /api/server/start", s.requireLogin(s.handleServerStart))

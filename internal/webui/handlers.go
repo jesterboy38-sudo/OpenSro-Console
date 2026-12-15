@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/agentconfig"
+	"github.com/jesterboy38-sudo/OpenSro-Console/internal/bootsettings"
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/itemcatalog"
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/opensroapi"
 )
@@ -269,6 +270,44 @@ func (s *Server) handleSetSetting(w http.ResponseWriter, r *http.Request, userna
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"result": result})
+}
+
+// handleListBootSettings backs a second, separate table in the Seasonal
+// & mall tab: settings GameWorld only reads once at boot
+// (internal/bootsettings), not the live ones s.settings.List already
+// covers. Each row's current value comes from local.env directly, not
+// from a running GameWorld, since there is no live API for these at
+// all - they can be "set" here while the stack is up, but won't take
+// effect until it's restarted (the UI says so; this handler doesn't
+// restart anything itself).
+func (s *Server) handleListBootSettings(w http.ResponseWriter, r *http.Request, _ string) {
+	values, err := bootsettings.Current(s.cfg.OpenSROServerDir)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err)
+		return
+	}
+	type row struct {
+		bootsettings.Setting
+		Value string `json:"value"`
+	}
+	rows := make([]row, 0, len(bootsettings.Registry))
+	for _, setting := range bootsettings.Registry {
+		rows = append(rows, row{Setting: setting, Value: values[setting.Env]})
+	}
+	writeJSON(w, http.StatusOK, rows)
+}
+
+func (s *Server) handleSetBootSetting(w http.ResponseWriter, r *http.Request, _ string) {
+	var request struct{ To string }
+	if !decodeBody(r, &request) {
+		writeError(w, http.StatusBadRequest, errBadRequest)
+		return
+	}
+	if err := bootsettings.Set(s.cfg.OpenSROServerDir, r.PathValue("key"), request.To); err != nil {
+		writeError(w, http.StatusBadRequest, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
 // --- server controls -----------------------------------------------------
