@@ -175,19 +175,99 @@ document.getElementById("grant-silk-form").addEventListener("submit", async (eve
   }
 });
 
+// --- item picker (Grant item) ----------------------------------------------
+// Replaces a bare "type the exact codename" box: search OpenSRO's own item
+// catalog by name or codename (served by the control-agent from
+// internal/itemcatalog, which runs OpenSRO's own sro-item-catalog tool -
+// not a re-parse of its textdata), click a result to select it.
+
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  })[ch]);
+}
+
+function clearItemSelection() {
+  document.getElementById("item-codename").value = "";
+  const selected = document.getElementById("item-selected");
+  selected.classList.remove("has-selection");
+  selected.textContent = "No item selected yet - search above and click one.";
+}
+
+function renderItemResults(items, total) {
+  const box = document.getElementById("item-search-results");
+  if (!items.length) {
+    box.classList.add("hidden");
+    box.innerHTML = "";
+    return;
+  }
+  box.classList.remove("hidden");
+  box.innerHTML =
+    items
+      .map(
+        (item) => `
+      <div class="item-row" data-codename="${escapeHtml(item.codename)}" data-name="${escapeHtml(item.name)}">
+        <span class="item-name">${escapeHtml(item.name)}</span>
+        <span class="item-codename">${escapeHtml(item.codename)}</span>
+      </div>`
+      )
+      .join("") +
+    (total > items.length
+      ? `<div class="item-row more-note">${total - items.length} more match${total - items.length === 1 ? "" : "es"} - keep typing to narrow it down</div>`
+      : "");
+
+  box.querySelectorAll(".item-row[data-codename]").forEach((row) => {
+    row.addEventListener("click", () => {
+      document.getElementById("item-codename").value = row.dataset.codename;
+      const selected = document.getElementById("item-selected");
+      selected.classList.add("has-selection");
+      selected.innerHTML = `${escapeHtml(row.dataset.name)} <span class="item-codename">(${escapeHtml(row.dataset.codename)})</span>`;
+      box.classList.add("hidden");
+      document.getElementById("item-search").value = row.dataset.name;
+    });
+  });
+}
+
+let itemSearchTimer = null;
+document.getElementById("item-search").addEventListener("input", (event) => {
+  const query = event.target.value.trim();
+  clearItemSelection();
+  clearTimeout(itemSearchTimer);
+  const status = document.getElementById("item-search-status");
+  itemSearchTimer = setTimeout(async () => {
+    try {
+      status.textContent = "Searching...";
+      const data = await api("/items?q=" + encodeURIComponent(query) + "&limit=30");
+      const total = data.total || 0;
+      status.textContent = total ? `${total} match${total === 1 ? "" : "es"}` : query ? "No matches" : "";
+      renderItemResults(data.items || [], total);
+    } catch (err) {
+      status.textContent = "Error: " + err.message;
+      renderItemResults([], 0);
+    }
+  }, 250);
+});
+
 document.getElementById("grant-item-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   const result = document.getElementById("grants-result");
+  const codename = document.getElementById("item-codename").value;
+  if (!codename) {
+    result.textContent = "Error: search for an item above and click it first.";
+    return;
+  }
   try {
     const data = await api("/grants/items", {
       method: "POST",
       body: {
         Character: document.getElementById("item-character").value,
         Reason: document.getElementById("item-reason").value,
-        Items: [{ Codename: document.getElementById("item-codename").value, Count: Number(document.getElementById("item-count").value) }],
+        Items: [{ Codename: codename, Count: Number(document.getElementById("item-count").value) }],
       },
     });
     result.textContent = JSON.stringify(data, null, 2);
+    document.getElementById("item-search").value = "";
+    clearItemSelection();
   } catch (err) {
     result.textContent = "Error: " + err.message;
   }

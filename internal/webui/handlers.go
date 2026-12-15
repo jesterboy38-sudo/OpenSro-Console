@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/agentconfig"
@@ -116,6 +117,29 @@ func (s *Server) handleLookupCharacter(w http.ResponseWriter, r *http.Request, _
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = w.Write(data)
+}
+
+// handleSearchItems backs the "Grant item" picker: a name/codename
+// substring search over OpenSRO's own item catalog (internal/itemcatalog),
+// so granting an item means searching for it, not remembering its exact
+// codename.
+func (s *Server) handleSearchItems(w http.ResponseWriter, r *http.Request, _ string) {
+	query := r.URL.Query().Get("q")
+	limit := 0
+	if raw := r.URL.Query().Get("limit"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil {
+			limit = parsed
+		}
+	}
+	matches, total, err := s.items.Search(r.Context(), query, limit)
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": matches,
+		"total": total,
+	})
 }
 
 func (s *Server) handleGrantItems(w http.ResponseWriter, r *http.Request, username string) {

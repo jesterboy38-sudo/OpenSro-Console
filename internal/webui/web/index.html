@@ -83,13 +83,22 @@
       </form>
 
       <h2>Grant item</h2>
-      <form id="grant-item-form" class="form-grid">
+      <div class="form-grid">
         <label>Character name<input type="text" id="item-character" required /></label>
-        <label>Item codename<input type="text" id="item-codename" required /></label>
-        <label>Count<input type="number" id="item-count" min="1" value="1" required /></label>
-        <label>Reason<input type="text" id="item-reason" /></label>
-        <button type="submit">Grant item</button>
-      </form>
+        <label>Search items by name or codename
+          <input type="text" id="item-search" placeholder="e.g. &quot;accessory scroll&quot; or ITEM_ETC..." autocomplete="off" />
+        </label>
+        <div id="item-search-results" class="item-results hidden"></div>
+        <div id="item-search-status" class="hint"></div>
+
+        <div id="item-selected" class="hint">No item selected yet - search above and click one.</div>
+        <form id="grant-item-form" class="form-grid" style="padding: 0; border: none; margin: 0;">
+          <input type="hidden" id="item-codename" />
+          <label>Count<input type="number" id="item-count" min="1" value="1" required /></label>
+          <label>Reason<input type="text" id="item-reason" /></label>
+          <button type="submit">Grant item</button>
+        </form>
+      </div>
 
       <h2>Kick a character</h2>
       <form id="kick-form" class="form-grid">

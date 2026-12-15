@@ -15,10 +15,12 @@ not just "the console".
 package webui
 
 import (
+	"context"
 	"io/fs"
 	"net/http"
 
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/agentconfig"
+	"github.com/jesterboy38-sudo/OpenSro-Console/internal/itemcatalog"
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/opensroapi"
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/procmanager"
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/updater"
@@ -37,6 +39,7 @@ type Server struct {
 	settings     *opensroapi.SettingsClient
 	processes    *procmanager.Manager
 	updater      *updater.Updater
+	items        *itemcatalog.Catalog
 }
 
 // New builds a Server from a loaded config. repoRoot is the OpenSRO
@@ -45,6 +48,11 @@ type Server struct {
 func New(cfg *agentconfig.Config, configPath, repoRoot string) *Server {
 	gameWorldControl := "http://" + cfg.GameWorldControlAddr
 	provisioningBase := "http://" + cfg.ProvisioningAddr
+	items := itemcatalog.New(cfg.OpenSROServerDir)
+	// Kick off the first load in the background so startup isn't blocked
+	// on a `go run` compile; the first search still waits on it if it
+	// hasn't finished yet (Catalog.Search loads lazily on demand too).
+	go items.Refresh(context.Background())
 	return &Server{
 		cfg:        cfg,
 		configPath: configPath,
@@ -63,6 +71,7 @@ func New(cfg *agentconfig.Config, configPath, repoRoot string) *Server {
 		},
 		processes: procmanager.New(repoRoot, cfg.OpenSROServerDir, repoRoot+"/.state/console"),
 		updater:   &updater.Updater{RepoRoot: repoRoot, Branch: "main"},
+		items:     items,
 	}
 }
 
@@ -84,6 +93,7 @@ func (s *Server) Handler(webFS fs.FS) http.Handler {
 	mux.HandleFunc("PUT /api/accounts/{id}/disabled", s.requireLogin(s.handleSetAccountDisabled))
 
 	mux.HandleFunc("GET /api/characters/{name}", s.requireLogin(s.handleLookupCharacter))
+	mux.HandleFunc("GET /api/items", s.requireLogin(s.handleSearchItems))
 	mux.HandleFunc("POST /api/grants/items", s.requireLogin(s.handleGrantItems))
 	mux.HandleFunc("POST /api/grants/silk", s.requireLogin(s.handleGrantSilk))
 	mux.HandleFunc("POST /api/characters/{name}/kick", s.requireLogin(s.handleKick))
