@@ -156,8 +156,14 @@ func (c *Catalog) Search(ctx context.Context, query string, limit int) (matches 
 	if err := c.ensureLoaded(ctx); err != nil {
 		return nil, 0, err
 	}
-	if limit <= 0 || limit > 200 {
-		limit = 50
+	// 500 is a safety cap (serializing the full ~8,500-item catalog on
+	// every keystroke of an empty query would be wasteful), not a
+	// deliberate "narrow your search" nudge - a real search term almost
+	// never matches more than a few hundred rows, and the UI scrolls
+	// through whatever comes back rather than truncating it with a
+	// "keep typing" prompt.
+	if limit <= 0 || limit > 500 {
+		limit = 300
 	}
 
 	query = strings.ToLower(strings.TrimSpace(query))

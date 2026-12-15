@@ -213,7 +213,7 @@ function renderItemResults(items, total) {
       )
       .join("") +
     (total > items.length
-      ? `<div class="item-row more-note">${total - items.length} more match${total - items.length === 1 ? "" : "es"} - keep typing to narrow it down</div>`
+      ? `<div class="item-row more-note">${total - items.length} more match${total - items.length === 1 ? "" : "es"} not shown - try a more specific search</div>`
       : "");
 
   box.querySelectorAll(".item-row[data-codename]").forEach((row) => {
@@ -237,7 +237,7 @@ document.getElementById("item-search").addEventListener("input", (event) => {
   itemSearchTimer = setTimeout(async () => {
     try {
       status.textContent = "Searching...";
-      const data = await api("/items?q=" + encodeURIComponent(query) + "&limit=30");
+      const data = await api("/items?q=" + encodeURIComponent(query) + "&limit=300");
       const total = data.total || 0;
       status.textContent = total ? `${total} match${total === 1 ? "" : "es"}` : query ? "No matches" : "";
       renderItemResults(data.items || [], total);
