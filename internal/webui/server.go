@@ -20,6 +20,7 @@ import (
 	"net/http"
 
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/agentconfig"
+	"github.com/jesterboy38-sudo/OpenSro-Console/internal/iconproxy"
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/itemcatalog"
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/opensroapi"
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/procmanager"
@@ -40,6 +41,7 @@ type Server struct {
 	processes    *procmanager.Manager
 	updater      *updater.Updater
 	items        *itemcatalog.Catalog
+	icons        *iconproxy.Proxy
 }
 
 // New builds a Server from a loaded config. repoRoot is the OpenSRO
@@ -72,6 +74,7 @@ func New(cfg *agentconfig.Config, configPath, repoRoot string) *Server {
 		processes: procmanager.New(repoRoot, cfg.OpenSROServerDir, repoRoot+"/.state/console"),
 		updater:   &updater.Updater{RepoRoot: repoRoot, Branch: "main"},
 		items:     items,
+		icons:     iconproxy.New(cfg.ViteAddr),
 	}
 }
 
@@ -94,6 +97,7 @@ func (s *Server) Handler(webFS fs.FS) http.Handler {
 
 	mux.HandleFunc("GET /api/characters/{name}", s.requireLogin(s.handleLookupCharacter))
 	mux.HandleFunc("GET /api/items", s.requireLogin(s.handleSearchItems))
+	mux.HandleFunc("GET /api/items/icon", s.requireLogin(s.handleItemIcon))
 	mux.HandleFunc("POST /api/grants/items", s.requireLogin(s.handleGrantItems))
 	mux.HandleFunc("POST /api/grants/silk", s.requireLogin(s.handleGrantSilk))
 	mux.HandleFunc("POST /api/characters/{name}/kick", s.requireLogin(s.handleKick))

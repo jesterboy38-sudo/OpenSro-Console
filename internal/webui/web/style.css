@@ -171,6 +171,24 @@ main { padding: 1.5rem; max-width: 760px; }
 .item-row.more-note { cursor: default; color: var(--muted); font-size: 0.8rem; text-align: center; }
 .item-row.more-note:hover { background: transparent; }
 
+.item-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  object-fit: contain;
+  background: #0a0b0e;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+.item-icon.icon-missing { background: #0a0b0e; }
+.item-icon-large { width: 40px; height: 40px; }
+
+#item-selected {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
 #item-selected.has-selection { color: var(--text); }
 #item-selected .item-codename { color: var(--muted); }
 

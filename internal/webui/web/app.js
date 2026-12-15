@@ -187,11 +187,24 @@ function escapeHtml(value) {
   })[ch]);
 }
 
+function iconUrl(iconValue) {
+  return "/api/items/icon?icon=" + encodeURIComponent(iconValue || "");
+}
+
+// Icons that fail to decode/fetch (a handful of items use placeholder or
+// unusual values) fall back to this blank tile instead of a broken-image
+// glyph - set once on error, not retried.
+function onIconError(img) {
+  img.onerror = null;
+  img.classList.add("icon-missing");
+  img.removeAttribute("src");
+}
+
 function clearItemSelection() {
   document.getElementById("item-codename").value = "";
   const selected = document.getElementById("item-selected");
   selected.classList.remove("has-selection");
-  selected.textContent = "No item selected yet - search above and click one.";
+  selected.innerHTML = "No item selected yet - search above and click one.";
 }
 
 function renderItemResults(items, total) {
@@ -206,7 +219,8 @@ function renderItemResults(items, total) {
     items
       .map(
         (item) => `
-      <div class="item-row" data-codename="${escapeHtml(item.codename)}" data-name="${escapeHtml(item.name)}">
+      <div class="item-row" data-codename="${escapeHtml(item.codename)}" data-name="${escapeHtml(item.name)}" data-icon="${escapeHtml(item.icon || "")}">
+        <img class="item-icon" src="${iconUrl(item.icon)}" loading="lazy" onerror="onIconError(this)" alt="" />
         <span class="item-name">${escapeHtml(item.name)}</span>
         <span class="item-codename">${escapeHtml(item.codename)}</span>
       </div>`
@@ -221,7 +235,9 @@ function renderItemResults(items, total) {
       document.getElementById("item-codename").value = row.dataset.codename;
       const selected = document.getElementById("item-selected");
       selected.classList.add("has-selection");
-      selected.innerHTML = `${escapeHtml(row.dataset.name)} <span class="item-codename">(${escapeHtml(row.dataset.codename)})</span>`;
+      selected.innerHTML = `
+        <img class="item-icon item-icon-large" src="${iconUrl(row.dataset.icon)}" onerror="onIconError(this)" alt="" />
+        <span>${escapeHtml(row.dataset.name)} <span class="item-codename">(${escapeHtml(row.dataset.codename)})</span></span>`;
       box.classList.add("hidden");
       document.getElementById("item-search").value = row.dataset.name;
     });

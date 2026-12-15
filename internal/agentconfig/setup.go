@@ -28,6 +28,7 @@ const (
 	defaultShardID              = "global-official"
 	defaultGameWorldControlAddr = "127.0.0.1:8791"
 	defaultProvisioningAddr     = "127.0.0.1:8789"
+	defaultViteAddr             = "127.0.0.1:5180"
 	operatorTokenBytes          = 32
 	provisioningTokenBytes      = 32
 	sessionSecretBytes          = 32
@@ -93,6 +94,7 @@ func RunInteractiveSetup(path string) error {
 		GameWorldControlAddr: defaultGameWorldControlAddr,
 		ProvisioningToken:    provisioningToken,
 		ProvisioningAddr:     defaultProvisioningAddr,
+		ViteAddr:             defaultViteAddr,
 		Admins:               []AdminAccount{{Username: username, PasswordHash: passwordHash}},
 		SessionSecret:        sessionSecret,
 	}

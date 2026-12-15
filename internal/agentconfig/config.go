@@ -81,6 +81,16 @@ type Config struct {
 	// (SRO_AGENT_PROVISIONING_ADDR; default 127.0.0.1:8789).
 	ProvisioningAddr string `json:"provisioningAddr"`
 
+	// ViteAddr is the OpenSRO client-next dev server's loopback listener
+	// (default 127.0.0.1:5180), which already serves every published
+	// game-archive image as a static file at
+	// /assets/images/<Archive>_extracted/<inner>.texture. The console
+	// fetches an item's icon from there to convert it to a PNG for the
+	// web UI (internal/icondecode) - it does not read Media.pk2 or talk
+	// to OpenSRO's own server process for this at all. Empty means the
+	// default (a config written before this field existed).
+	ViteAddr string `json:"viteAddr,omitempty"`
+
 	// Admins are the console's own login accounts (bcrypt-hashed
 	// passwords; never the game's own accounts). The setup wizard creates
 	// the first one interactively.

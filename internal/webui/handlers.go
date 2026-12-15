@@ -142,6 +142,29 @@ func (s *Server) handleSearchItems(w http.ResponseWriter, r *http.Request, _ str
 	})
 }
 
+// handleItemIcon serves one item's real icon as a PNG, decoded on first
+// request from OpenSRO's own already-running Vite dev server
+// (internal/iconproxy) and cached after that. Many items share one icon
+// value, so the cache is keyed by that value, not by item.
+func (s *Server) handleItemIcon(w http.ResponseWriter, r *http.Request, _ string) {
+	iconValue := r.URL.Query().Get("icon")
+	if iconValue == "" {
+		writeError(w, http.StatusBadRequest, errBadRequest)
+		return
+	}
+	png, err := s.icons.PNGFor(r.Context(), iconValue)
+	if err != nil {
+		// A 404 here (icon not found/not decodable) is routine enough -
+		// a handful of items use placeholder or unusual icon values -
+		// that the UI should just fall back quietly, not show an error.
+		writeError(w, http.StatusNotFound, err)
+		return
+	}
+	w.Header().Set("Content-Type", "image/png")
+	w.Header().Set("Cache-Control", "private, max-age=86400")
+	w.Write(png)
+}
+
 func (s *Server) handleGrantItems(w http.ResponseWriter, r *http.Request, username string) {
 	var request struct {
 		Character string
