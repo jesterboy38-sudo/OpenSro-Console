@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/agentconfig"
+	"github.com/jesterboy38-sudo/OpenSro-Console/internal/itemcatalog"
 	"github.com/jesterboy38-sudo/OpenSro-Console/internal/opensroapi"
 )
 
@@ -131,7 +132,19 @@ func (s *Server) handleSearchItems(w http.ResponseWriter, r *http.Request, _ str
 			limit = parsed
 		}
 	}
-	matches, total, err := s.items.Search(r.Context(), query, limit)
+	var filter itemcatalog.SearchFilter
+	filter.Category = r.URL.Query().Get("category")
+	if raw := r.URL.Query().Get("minLevel"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil {
+			filter.MinLevel = parsed
+		}
+	}
+	if raw := r.URL.Query().Get("maxLevel"); raw != "" {
+		if parsed, err := strconv.Atoi(raw); err == nil {
+			filter.MaxLevel = parsed
+		}
+	}
+	matches, total, err := s.items.Search(r.Context(), query, limit, filter)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, err)
 		return
@@ -140,6 +153,13 @@ func (s *Server) handleSearchItems(w http.ResponseWriter, r *http.Request, _ str
 		"items": matches,
 		"total": total,
 	})
+}
+
+// handleItemCategories backs the picker's category dropdown - the fixed
+// list every item's Category field is drawn from (internal/itemcatalog),
+// not something that needs its own catalog load.
+func (s *Server) handleItemCategories(w http.ResponseWriter, r *http.Request, _ string) {
+	writeJSON(w, http.StatusOK, map[string]any{"categories": itemcatalog.Categories})
 }
 
 // handleItemIcon serves one item's real icon as a PNG, decoded on first

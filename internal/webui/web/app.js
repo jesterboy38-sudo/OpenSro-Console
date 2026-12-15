@@ -244,25 +244,56 @@ function renderItemResults(items, total) {
   });
 }
 
-let itemSearchTimer = null;
-document.getElementById("item-search").addEventListener("input", (event) => {
-  const query = event.target.value.trim();
+// Populated once at load; "All items" is already in the markup as the
+// empty-value default option, so this only adds the real categories.
+api("/items/categories")
+  .then((data) => {
+    const select = document.getElementById("item-category");
+    (data.categories || []).forEach((name) => {
+      if (name === "All items") return;
+      const option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      select.appendChild(option);
+    });
+  })
+  .catch(() => {
+    // Non-fatal: the picker still works with "All items" only.
+  });
+
+function runItemSearch() {
+  const query = document.getElementById("item-search").value.trim();
   clearItemSelection();
-  clearTimeout(itemSearchTimer);
   const status = document.getElementById("item-search-status");
-  itemSearchTimer = setTimeout(async () => {
+  const category = document.getElementById("item-category").value;
+  const minLevel = document.getElementById("item-min-level").value;
+  const maxLevel = document.getElementById("item-max-level").value;
+  let url = "/items?q=" + encodeURIComponent(query) + "&limit=300";
+  if (category) url += "&category=" + encodeURIComponent(category);
+  if (minLevel) url += "&minLevel=" + encodeURIComponent(minLevel);
+  if (maxLevel) url += "&maxLevel=" + encodeURIComponent(maxLevel);
+  return (async () => {
     try {
       status.textContent = "Searching...";
-      const data = await api("/items?q=" + encodeURIComponent(query) + "&limit=300");
+      const data = await api(url);
       const total = data.total || 0;
-      status.textContent = total ? `${total} match${total === 1 ? "" : "es"}` : query ? "No matches" : "";
+      status.textContent = total ? `${total} match${total === 1 ? "" : "es"}` : "No matches";
       renderItemResults(data.items || [], total);
     } catch (err) {
       status.textContent = "Error: " + err.message;
       renderItemResults([], 0);
     }
-  }, 250);
+  })();
+}
+
+let itemSearchTimer = null;
+document.getElementById("item-search").addEventListener("input", () => {
+  clearTimeout(itemSearchTimer);
+  itemSearchTimer = setTimeout(runItemSearch, 250);
 });
+document.getElementById("item-category").addEventListener("change", runItemSearch);
+document.getElementById("item-min-level").addEventListener("change", runItemSearch);
+document.getElementById("item-max-level").addEventListener("change", runItemSearch);
 
 document.getElementById("grant-item-form").addEventListener("submit", async (event) => {
   event.preventDefault();

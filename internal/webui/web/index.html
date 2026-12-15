@@ -88,6 +88,13 @@
         <label>Search items by name or codename
           <input type="text" id="item-search" placeholder="e.g. &quot;accessory scroll&quot; or ITEM_ETC..." autocomplete="off" />
         </label>
+        <div class="item-filter-row">
+          <label>Category
+            <select id="item-category"><option value="">All items</option></select>
+          </label>
+          <label>Min level<input type="number" id="item-min-level" min="0" max="200" placeholder="any" /></label>
+          <label>Max level<input type="number" id="item-max-level" min="0" max="200" placeholder="any" /></label>
+        </div>
         <div id="item-search-results" class="item-results hidden"></div>
         <div id="item-search-status" class="hint"></div>
 

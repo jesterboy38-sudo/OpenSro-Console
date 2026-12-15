@@ -97,6 +97,7 @@ func (s *Server) Handler(webFS fs.FS) http.Handler {
 
 	mux.HandleFunc("GET /api/characters/{name}", s.requireLogin(s.handleLookupCharacter))
 	mux.HandleFunc("GET /api/items", s.requireLogin(s.handleSearchItems))
+	mux.HandleFunc("GET /api/items/categories", s.requireLogin(s.handleItemCategories))
 	mux.HandleFunc("GET /api/items/icon", s.requireLogin(s.handleItemIcon))
 	mux.HandleFunc("POST /api/grants/items", s.requireLogin(s.handleGrantItems))
 	mux.HandleFunc("POST /api/grants/silk", s.requireLogin(s.handleGrantSilk))

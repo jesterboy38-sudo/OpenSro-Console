@@ -16,10 +16,24 @@ moment OpenSRO's own column layout changes; shelling out to the real tool
 can't drift, because it IS the real tool.
 
 Icons: each item carries OpenSRO's own `icon` value (the same string the
-game client resolves to a served game-archive image), but that image is a
-GPU texture container (NTX/.texture), not a format a plain <img> tag can
-show. This package passes the value through as-is; nothing here decodes
-it. The web UI currently shows name + codename only, no thumbnail.
+game client resolves to a served game-archive image, a GPU texture
+container rather than something a plain <img> tag can show as-is). This
+package passes the value through as-is; internal/icondecode and
+internal/iconproxy do the actual decode-and-serve work for the web UI.
+
+Category and level, like the old ItemGiver tool's filters, are both
+derived client-side from fields sro-item-catalog already emits - nothing
+here (or in OpenSRO itself) needed extending to get them:
+  - Category comes from typeFlags, which packs the native item's
+    TypeID1..4 the same way RefItemData does (see OpenSRO's own
+    equiproster.go TypeFlags() doc comment); categoryOf below mirrors the
+    old tool's TypeID2/TypeID3 -> category table exactly (verified
+    against its app.py source).
+  - Level comes from the quad requirement arrays (requirementTypes/
+    requirementValues): slot 0 holds the character-level requirement
+    when requirementTypes[0] == 1 (confirmed against OpenSRO's own
+    itemrefs.go comment: "CH heavy [1,-1,-1,-1]/[35,0,0,0]"), matching
+    the old tool's ReqLevel1 SQL column one for one.
 
 ===========================================================================
 */
@@ -44,6 +58,77 @@ type Item struct {
 	Name     string `json:"name"`
 	Icon     string `json:"icon"`
 	MaxStack uint32 `json:"maxStack"`
+
+	TypeFlags         uint16   `json:"typeFlags"`
+	RequirementTypes  [4]int64 `json:"requirementTypes"`
+	RequirementValues [4]int64 `json:"requirementValues"`
+
+	// Category and Level are derived once at load time (see categoryOf/
+	// levelOf below), not re-decoded on every search - the picker filters
+	// on these directly.
+	Category string `json:"category"`
+	Level    int    `json:"level"`
+}
+
+// categoryOf mirrors the old ItemGiver tool's category_of(): TypeID2/
+// TypeID3, unpacked from the packed typeFlags word (TID1<<2 | TID2<<5 |
+// TID3<<7 | TID4<<11 - OpenSRO's own equiproster.go TypeFlags()).
+func categoryOf(typeFlags uint16) string {
+	tid2 := int((typeFlags >> 5) & 0x3)
+	tid3 := int((typeFlags >> 7) & 0xf)
+	switch tid2 {
+	case 1:
+		switch tid3 {
+		case 1, 9:
+			return "Garment"
+		case 2, 10:
+			return "Protector"
+		case 3, 11:
+			return "Armor"
+		case 4:
+			return "Shield"
+		case 5, 12:
+			return "Accessory"
+		case 6:
+			return "Weapon"
+		case 7:
+			return "Job / trade item"
+		case 13, 14:
+			return "Avatar"
+		default:
+			return "Equipment"
+		}
+	case 2:
+		return "Pet / transport"
+	case 3:
+		switch tid3 {
+		case 1, 2:
+			return "Potion / cure"
+		case 10, 11:
+			return "Alchemy / elixir"
+		default:
+			return "Consumable / other"
+		}
+	default:
+		return "Other"
+	}
+}
+
+// Categories lists every category categoryOf can return, in the same
+// order the old tool's filter dropdown used (CATEGORIES in app.py),
+// "All items" first for a picker's "no filter" option.
+var Categories = []string{
+	"All items", "Weapon", "Shield", "Armor", "Protector", "Garment", "Accessory", "Avatar",
+	"Job / trade item", "Pet / transport", "Potion / cure", "Alchemy / elixir", "Consumable / other",
+}
+
+// levelOf returns the item's required character level, or 0 if it has
+// none - slot 0 of the quad requirement arrays when its type is 1.
+func levelOf(types, values [4]int64) int {
+	if types[0] == 1 {
+		return int(values[0])
+	}
+	return 0
 }
 
 // Catalog loads and caches the item list for the life of the process.
@@ -132,6 +217,10 @@ func (c *Catalog) Refresh(ctx context.Context) error {
 	}
 
 	items := payload.Items
+	for i := range items {
+		items[i].Category = categoryOf(items[i].TypeFlags)
+		items[i].Level = levelOf(items[i].RequirementTypes, items[i].RequirementValues)
+	}
 	sort.Slice(items, func(i, j int) bool {
 		if items[i].Name != items[j].Name {
 			return items[i].Name < items[j].Name
@@ -147,12 +236,22 @@ func (c *Catalog) Refresh(ctx context.Context) error {
 	return nil
 }
 
+// SearchFilter narrows Search beyond the free-text query. A zero value
+// (empty Category, both levels 0) matches everything - the old tool's
+// "All items" / no level range.
+type SearchFilter struct {
+	Category string
+	MinLevel int
+	MaxLevel int // 0 means "no upper bound"
+}
+
 // Search returns up to limit items whose name or codename contains query
-// (case-insensitive, substring), plus the total number of matches. An
-// empty query returns the first `limit` items (alphabetically by name)
-// rather than the whole multi-thousand-row catalog, so an freshly opened
-// picker isn't a wall of everything at once.
-func (c *Catalog) Search(ctx context.Context, query string, limit int) (matches []Item, total int, err error) {
+// (case-insensitive, substring) and that pass filter, plus the total
+// number of matches. An empty query returns the first `limit` items
+// (alphabetically by name) rather than the whole multi-thousand-row
+// catalog, so an freshly opened picker isn't a wall of everything at
+// once.
+func (c *Catalog) Search(ctx context.Context, query string, limit int, filter SearchFilter) (matches []Item, total int, err error) {
 	if err := c.ensureLoaded(ctx); err != nil {
 		return nil, 0, err
 	}
@@ -174,6 +273,15 @@ func (c *Catalog) Search(ctx context.Context, query string, limit int) (matches 
 		if query != "" &&
 			!strings.Contains(strings.ToLower(item.Name), query) &&
 			!strings.Contains(strings.ToLower(item.Codename), query) {
+			continue
+		}
+		if filter.Category != "" && filter.Category != "All items" && item.Category != filter.Category {
+			continue
+		}
+		if filter.MinLevel > 0 && item.Level < filter.MinLevel {
+			continue
+		}
+		if filter.MaxLevel > 0 && item.Level > filter.MaxLevel {
 			continue
 		}
 		total++
